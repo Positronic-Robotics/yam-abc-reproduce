@@ -1166,6 +1166,17 @@ _CONFIGS += [
     ),
 ]
 
+
+def _with_rtc(name: str, base_name: str, rtc_max_delay: int) -> TrainConfig:
+    base = next(config for config in _CONFIGS if config.name == base_name)
+    return dataclasses.replace(base, name=name, model=dataclasses.replace(base.model, rtc_max_delay=rtc_max_delay))
+
+
+# Training-time real-time chunking: each sample commits a prefix of 0-20 ground-truth actions (0-0.67 s at 30 Hz).
+_CONFIGS += [
+    _with_rtc("pi05_abc130k_last_command_and_measured_rtc", "pi05_abc130k_last_command_and_measured", 20),
+]
+
 if len({config.name for config in _CONFIGS}) != len(_CONFIGS):
     raise ValueError("Config names must be unique.")
 _CONFIGS_DICT = {config.name: config for config in _CONFIGS}

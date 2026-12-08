@@ -31,10 +31,19 @@ class Pi0Config(_model.BaseModelConfig):
     pi05: bool = False
     # This config option is not used directly by the model, but it is read by the ModelTransformFactory.
     discrete_state_input: bool = None  # type: ignore
+    # Training-time real-time chunking (pi05 only). Each sample commits a prefix of `d` ground-truth actions, d uniform
+    # in [0, rtc_max_delay]. The prefix has flow time 0 and no loss. 0 turns it off.
+    rtc_max_delay: int = 0
+    # The share of samples that commit a prefix; the others train as plain chunks.
+    rtc_prefix_prob: float = 1.0
 
     pytorch_compile_mode: str | None = "max-autotune"
 
     def __post_init__(self):
+        if self.rtc_max_delay and not self.pi05:
+            raise ValueError("rtc_max_delay needs pi05: the per-token flow time rides on adaRMS")
+        if not 0 <= self.rtc_max_delay < self.action_horizon:
+            raise ValueError(f"rtc_max_delay must be in [0, {self.action_horizon}), got {self.rtc_max_delay}")
         if self.max_token_len is None:
             object.__setattr__(self, "max_token_len", 200 if self.pi05 else 48)
         if self.discrete_state_input is None:
