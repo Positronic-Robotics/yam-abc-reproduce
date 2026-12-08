@@ -65,10 +65,21 @@ class Policy(BasePolicy):
             self._rng = rng or jax.random.key(0)
 
     @override
-    def infer(self, obs: dict, *, noise: np.ndarray | None = None) -> dict:  # type: ignore[misc]
+    def infer(  # type: ignore[misc]
+        self, obs: dict, *, noise: np.ndarray | None = None, prefix_length: int | None = None
+    ) -> dict:
+        """With `prefix_length`, `obs["actions"]` holds a chunk in the layout of the data. The input transforms encode it
+        as in training, and its first `prefix_length` actions are committed: the model keeps them and predicts the rest."""
         # Make a copy since transformations may modify the inputs in place.
         inputs = jax.tree.map(lambda x: x, obs)
         inputs = self._input_transform(inputs)
+        action_prefix = None
+        if prefix_length is not None:
+            if self._is_pytorch_model:
+                raise NotImplementedError("a committed prefix needs the JAX model")
+            if "actions" not in inputs:
+                raise KeyError("a committed prefix needs the chunk in obs['actions']")
+            action_prefix = jnp.asarray(inputs.pop("actions"))[np.newaxis, ...]
         if not self._is_pytorch_model:
             # Make a batch and convert to jax.Array.
             inputs = jax.tree.map(lambda x: jnp.asarray(x)[np.newaxis, ...], inputs)
@@ -80,6 +91,9 @@ class Policy(BasePolicy):
 
         # Prepare kwargs for sample_actions
         sample_kwargs = dict(self._sample_kwargs)
+        if action_prefix is not None:
+            sample_kwargs["action_prefix"] = action_prefix
+            sample_kwargs["prefix_length"] = jnp.asarray([prefix_length], dtype=jnp.int32)
         if noise is not None:
             noise = torch.from_numpy(noise).to(self._pytorch_device) if self._is_pytorch_model else jnp.asarray(noise)
 
